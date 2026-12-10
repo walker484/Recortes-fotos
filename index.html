@@ -1,0 +1,270 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recortador de Fotos</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;padding:15px;
+ font-family:Arial,sans-serif;
+ background:#f1f4f8;color:#222
+}
+.container{max-width:650px;margin:auto}
+h2{text-align:center;color:#174ea6}
+button,.botao{
+ width:100%;padding:15px;
+ margin:8px 0;border:0;border-radius:9px;
+ background:#174ea6;color:white;
+ font-size:16px;font-weight:bold;
+}
+button:disabled{opacity:.4}
+#area{
+ position:relative;
+ width:100%;margin-top:15px;
+ touch-action:none;
+}
+#foto{width:100%;display:block;user-select:none}
+#selecao{
+ position:absolute;border:2px solid #00b879;
+ background:#00b87933;
+ pointer-events:none;display:none;
+}
+#lista .item{
+ background:white;padding:10px;
+ border-radius:10px;margin:10px 0;
+}
+#lista img{width:100%;display:block}
+.excluir{background:#c62828}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<h2>✂️ RECORTAR FOTOS</h2>
+
+<label class="botao" style="display:block;text-align:center">
+ ESCOLHER FOTO
+ <input type="file" id="arquivo" accept="image/*"
+ hidden>
+</label>
+
+<p>Arraste o dedo sobre a foto para selecionar uma parte.</p>
+
+<div id="area">
+ <img id="foto">
+ <div id="selecao"></div>
+</div>
+
+<button id="adicionar" disabled>
+ + ADICIONAR RECORTE
+</button>
+
+<h3>Recortes: <span id="quantidade">0</span></h3>
+
+<div id="lista"></div>
+
+<button id="salvar" disabled>
+ SALVAR TODOS
+</button>
+
+</div>
+
+<script>
+const arquivo=document.getElementById("arquivo");
+const foto=document.getElementById("foto");
+const selecao=document.getElementById("selecao");
+const adicionar=document.getElementById("adicionar");
+const salvar=document.getElementById("salvar");
+const lista=document.getElementById("lista");
+
+let imagem=new Image();
+let recortes=[];
+let inicio=null,fim=null,ativo=false;
+let imagemCarregada=false;
+
+arquivo.addEventListener("change",()=>{
+ const file=arquivo.files[0];
+ if(!file)return;
+
+ const url=URL.createObjectURL(file);
+
+ imagem.onload=()=>{
+  imagemCarregada=true;
+  foto.src=url;
+  recortes=[];
+  lista.innerHTML="";
+  atualizar();
+  selecao.style.display="none";
+ };
+ imagem.onerror=()=>{
+  alert("Não foi possível abrir essa foto.");
+ };
+ imagem.src=url;
+});
+
+function coordenada(e){
+ const r=foto.getBoundingClientRect();
+ return {
+  x:Math.max(0,Math.min(r.width,e.clientX-r.left)),
+  y:Math.max(0,Math.min(r.height,e.clientY-r.top))
+ };
+}
+
+foto.addEventListener("pointerdown",e=>{
+ if(!imagemCarregada)return;
+ e.preventDefault();
+
+ ativo=true;
+ foto.setPointerCapture(e.pointerId);
+ inicio=coordenada(e);
+ fim=inicio;
+ desenhar();
+});
+
+foto.addEventListener("pointermove",e=>{
+ if(!ativo)return;
+ fim=coordenada(e);
+ desenhar();
+});
+
+foto.addEventListener("pointerup",e=>{
+ if(!ativo)return;
+ fim=coordenada(e);
+ ativo=false;
+ desenhar();
+ adicionar.disabled=false;
+});
+
+foto.addEventListener("pointercancel",()=>{
+ ativo=false;
+});
+
+function desenhar(){
+ const x=Math.min(inicio.x,fim.x);
+ const y=Math.min(inicio.y,fim.y);
+ const w=Math.abs(fim.x-inicio.x);
+ const h=Math.abs(fim.y-inicio.y);
+
+ selecao.style.display="block";
+ selecao.style.left=x+"px";
+ selecao.style.top=y+"px";
+ selecao.style.width=w+"px";
+ selecao.style.height=h+"px";
+}
+
+adicionar.onclick=()=>{
+ if(!imagemCarregada||!inicio||!fim)return;
+
+ const r=foto.getBoundingClientRect();
+
+ const x=Math.min(inicio.x,fim.x);
+ const y=Math.min(inicio.y,fim.y);
+ const w=Math.abs(fim.x-inicio.x);
+ const h=Math.abs(fim.y-inicio.y);
+
+ if(w<10||h<10){
+  alert("Selecione uma área maior.");
+  return;
+ }
+
+ const sx=imagem.naturalWidth/r.width;
+ const sy=imagem.naturalHeight/r.height;
+
+ const canvas=document.createElement("canvas");
+ canvas.width=Math.round(w*sx);
+ canvas.height=Math.round(h*sy);
+
+ const ctx=canvas.getContext("2d");
+
+ ctx.drawImage(
+  imagem,
+  Math.round(x*sx),
+  Math.round(y*sy),
+  canvas.width,
+  canvas.height,
+  0,0,canvas.width,canvas.height
+ );
+
+ recortes.push(canvas);
+
+ mostrarLista();
+ selecao.style.display="none";
+ adicionar.disabled=true;
+ inicio=null;
+ fim=null;
+ atualizar();
+};
+
+function mostrarLista(){
+ lista.innerHTML="";
+
+ recortes.forEach((canvas,i)=>{
+  const div=document.createElement("div");
+  div.className="item";
+
+  const img=document.createElement("img");
+  img.src=canvas.toDataURL("image/jpeg",0.95);
+
+  const texto=document.createElement("p");
+  texto.textContent="Recorte "+(i+1);
+
+  const btn=document.createElement("button");
+  btn.className="excluir";
+  btn.textContent="Excluir";
+
+  btn.onclick=()=>{
+   recortes.splice(i,1);
+   mostrarLista();
+   atualizar();
+  };
+
+  div.append(img,texto,btn);
+  lista.appendChild(div);
+ });
+}
+
+function atualizar(){
+ document.getElementById("quantidade").textContent=recortes.length;
+ salvar.disabled=recortes.length===0;
+}
+
+salvar.onclick=async()=>{
+ salvar.disabled=true;
+
+ try{
+  for(let i=0;i<recortes.length;i++){
+   const blob=await new Promise(resolve=>{
+    recortes[i].toBlob(resolve,"image/jpeg",0.95);
+   });
+
+   if(!blob)throw new Error("Falha ao criar imagem");
+
+   const url=URL.createObjectURL(blob);
+   const link=document.createElement("a");
+
+   link.href=url;
+   link.download="recorte_"+(i+1)+".jpg";
+
+   document.body.appendChild(link);
+   link.click();
+   link.remove();
+
+   await new Promise(resolve=>setTimeout(resolve,500));
+   URL.revokeObjectURL(url);
+  }
+
+  alert("Imagens preparadas para salvar!");
+ }catch(e){
+  alert("Erro ao salvar. Tente novamente.");
+ }
+
+ salvar.disabled=false;
+};
+</script>
+</body>
+</html>
